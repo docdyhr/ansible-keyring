@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 - Drop Python 3.11 from CI matrix — `ansible>=13.6.0` requires Python ≥3.12; add Python 3.14
 
 ### Changed
+- Agent instructions moved to `AGENTS.md` (trimmed from 179 to 28 lines); `CLAUDE.md` now only imports it
 - Migrated virtual environment from Homebrew Python 3.14.3 to pyenv Python 3.14.4
 - Bumped dependency version floors to match current installed versions:
   - `keyring` >=25.6.0 → >=25.7.0
