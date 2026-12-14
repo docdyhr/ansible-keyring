@@ -242,7 +242,7 @@ def test_get_password_not_found():
 
 4. **Update documentation** if needed:
    - README.md for user-facing changes
-   - CLAUDE.md for architectural changes
+   - README.md for architectural changes
    - Docstrings for code changes
 
 ### Submitting Pull Request
