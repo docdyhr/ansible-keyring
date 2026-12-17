@@ -78,7 +78,7 @@ Verify and check community.general installation version:
 ansible-galaxy collection verify community.general -vvv
 ```
 
-NB! community.general can also be installed as part of requirements.txt in local .env folder.
+NB! community.general can also be installed as part of `requirements.txt` in a local virtual environment (`.venv`).
 
 community.general can be accessed in a yaml files like this:
 
@@ -104,7 +104,7 @@ community.general.keyring examples:
 ```
 
 ```yaml
-ansible_become_pass=={{ lookup('community.general.keyring','test test') }}
+ansible_become_pass={{ lookup('community.general.keyring','test test') }}
 ```
 
 ```cli
@@ -371,7 +371,7 @@ For more details, see [Issue #1](https://github.com/docdyhr/ansible-keyring/issu
 
 [Welcome to keyring documentation](https://keyring.readthedocs.io/en/latest/index.html)
 [ansible-vault](https://docs.ansible.com/ansible/latest/cli/ansible-vault.html)  
-[Encrypting content with Ansible Vault](http://docs.ansible.com/ansible/2.10/user_guide/vault.html)  
+[Encrypting content with Ansible Vault](https://docs.ansible.com/ansible/latest/vault_guide/index.html)  
 [community.general/scripts/vault](https://github.com/ansible-collections/community.general/blob/main/scripts/vault/)
 
 ## Similar projects
@@ -384,3 +384,7 @@ For more details, see [Issue #1](https://github.com/docdyhr/ansible-keyring/issu
 
 [VSCode ansible-vault extension](https://github.com/dhoeric/vscode-ansible-vault)  
 [Ansible Modules Hashivault](https://github.com/TerryHowe/ansible-modules-hashivault)
+
+## License
+
+Original scripts (`get_pass.py`, `get_pass.sh`), playbooks, tests, and documentation in this repository are licensed under the [MIT License](LICENSE). The adapted `vault-keyring.py` and `vault-keyring-client.py` scripts retain their upstream [GNU General Public License v3.0+](https://www.gnu.org/licenses/gpl-3.0.txt) headers from `community.general`.

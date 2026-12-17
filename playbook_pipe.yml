@@ -1,5 +1,5 @@
 ---
-- name: lookup password and pipe it to stout
+- name: lookup password and pipe it to stdout
   hosts: control
   gather_facts: false
   # collections:
