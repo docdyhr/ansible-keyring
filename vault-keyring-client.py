@@ -69,6 +69,7 @@ __metaclass__ = type
 import argparse
 import configparser
 import os
+import shlex
 import stat
 import sys
 import getpass
@@ -179,6 +180,27 @@ def build_arg_parser():
     return parser
 
 
+def _get_secret(keyname, username):
+    """Fetch the secret; a stored value that is not UTF-8 exits 1 without detail.
+
+    Backends decode the stored bytes strictly (macOS: cfstr_to_str), and the
+    UnicodeDecodeError text names a byte of the secret and its position. Only
+    this call is wrapped, so a non-UTF-8 ansible.cfg still reports its own error.
+    The backend is set up first, outside the guard, so that a non-UTF-8
+    keyringrc.cfg is not misreported as a bad entry.
+    """
+    keyring.get_keyring()
+    try:
+        return keyring.get_password(keyname, username)
+    except UnicodeDecodeError:
+        sys.stderr.write(
+            'vault-keyring-client: the keyring entry for key="%s" user="%s" is not valid UTF-8; '
+            "store it again with: vault-keyring-client.py --vault-id %s --username %s --set\n"
+            % (keyname, username, shlex.quote(keyname), shlex.quote(username))
+        )
+        sys.exit(1)
+
+
 def _main():
     cfg_username, cfg_keyname = _get_vault_config()
     username = cfg_username or getpass.getuser()
@@ -206,7 +228,7 @@ def _main():
             sys.stderr.write("Passwords do not match\n")
             sys.exit(1)
     else:
-        secret = keyring.get_password(keyname, username)
+        secret = _get_secret(keyname, username)
         if secret is None:
             sys.stderr.write(
                 'vault-keyring-client could not find key="%s" for user="%s" via backend="%s"\n'
@@ -215,10 +237,20 @@ def _main():
             sys.exit(KEYNAME_UNKNOWN_RC)
 
         # print('secret: %s' % secret)
-        sys.stdout.write(
-            "%s\n"
-            % secret  # codeql[py/clear-text-logging-sensitive-data] - intentional: script purpose is to emit the vault password to stdout for Ansible
-        )
+        # Keep the locale's encoding (Ansible uses these bytes as the vault
+        # password), but never let an encode error name a character of it.
+        try:
+            sys.stdout.write(
+                "%s\n"
+                % secret  # codeql[py/clear-text-logging-sensitive-data] - intentional: script purpose is to emit the vault password to stdout for Ansible
+            )
+        except UnicodeEncodeError:
+            sys.stderr.write(
+                "vault-keyring-client: the secret cannot be written in this locale's encoding "
+                "(%s); use a UTF-8 locale\n"
+                % getattr(sys.stdout, "encoding", "unknown")
+            )
+            sys.exit(1)
 
     sys.exit(0)
 
