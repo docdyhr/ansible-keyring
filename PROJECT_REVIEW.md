@@ -4,6 +4,38 @@
 **Reviewer**: Claude Code (AI Assistant)  
 **Project Version**: Main branch (commit 20a3191)
 
+> **Historical document.** This review describes the repository as of 2025-11-08 and is
+> kept as written below. The status table records what became of each recommendation;
+> where the two disagree, the table is current. Ongoing changes live in CHANGELOG.md.
+
+## Status of recommendations (as of 2026-12-17)
+
+| Item | Status |
+|---|---|
+| H1 Private files tracked in git | Done: no `private_*` file is tracked |
+| M1 Automated tests | Done: pytest suite, run in CI on Python 3.12–3.14 |
+| M2 CONTRIBUTING.md | Done; CODE_OF_CONDUCT.md and issue/PR templates added too |
+| M3 Demo-credentials warning | Done: banner in `vars/api_key.yml` |
+| L1 README typos | Done |
+| L2 Version tags / releases | Open: no tags yet |
+| L3 Document `get_pass.sh` | Done: README "A simple solution without using community.general.keyring" |
+| CHANGELOG.md | Done |
+| GitHub Actions (syntax, lint, dependency scan) | Done: `ci.yml` (tests, black/flake8, blocking playbook syntax check, pip-audit) and `dependency-review.yml` |
+| Pre-commit hooks | Not adopted: CI runs the same black/flake8 checks |
+| Input validation of service/user names | Declined: `keyring` accepts arbitrary strings, and the values come from the user's own `ansible.cfg` or command line |
+| Architecture diagram, demo GIF, pip/Galaxy packaging | Not planned: the scripts are meant to be copied, not installed |
+
+Superseded statements in the review below:
+
+- "Uses Ansible ConfigManager API correctly": that private API went away and broke both
+  vault scripts (#3). They now read `ansible.cfg` with `configparser`, mirroring Ansible's
+  search order and value parsing (#12).
+- "Proper exit codes (0 for success, 1 for error)" for `vault-keyring.py`: it printed
+  `None` and exited 0 on a missing keyring entry, so Ansible used `None` as the vault
+  password. Since #12 it exits 2, as `vault-keyring-client.py` does.
+- "CLAUDE.md (175 lines)": agent instructions now live in AGENTS.md (#11).
+- Dependency pins: requirements now use `>=` floors (`keyring>=25.7.0`, `ansible>=14.5.0`).
+
 ---
 
 ## Executive Summary
