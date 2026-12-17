@@ -153,11 +153,19 @@ def _get_secret(keyname, username):
 
 
 def _main():
+    if len(sys.argv) == 2 and sys.argv[1] == "set":
+        set_mode = True
+    elif len(sys.argv) == 1:
+        set_mode = False
+    else:
+        sys.stderr.write("usage: vault-keyring.py [set]\n")
+        sys.exit(2)
+
     cfg_username, cfg_keyname = _get_vault_config()
     username = cfg_username or getpass.getuser()
     keyname = cfg_keyname or "ansible"
 
-    if len(sys.argv) == 2 and sys.argv[1] == "set":
+    if set_mode:
         intro = 'Storing password in "{}" user keyring using key name: {}\n'
         sys.stdout.write(intro.format(username, keyname))
         password = getpass.getpass()

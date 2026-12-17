@@ -63,8 +63,8 @@ Look for issues tagged with `good first issue` or `help wanted`. These are great
 
 ### Prerequisites
 
-- **Python 3.8+** (preferably from python.org on macOS)
-- **Ansible 2.16+**
+- **Python 3.12+** (preferably from python.org on macOS)
+- **Ansible 14.5+** (`ansible-core 2.21+`)
 - **keyring library** (`pip install keyring`)
 - **pytest** for testing (`pip install pytest`)
 
@@ -139,29 +139,27 @@ Brief module description.
 Longer description if needed.
 """
 
-import sys
 import logging
 from typing import Optional
 
 import keyring
-from ansible.config.manager import ConfigManager
 
 
 def get_password(service: str, username: str) -> Optional[str]:
     """
     Retrieve password from system keyring.
-    
+
     Args:
         service: The keyring service name
         username: The username to retrieve password for
-        
+
     Returns:
         Password string if found, None otherwise
     """
     try:
         return keyring.get_password(service, username)
-    except Exception as e:
-        logging.error(f"Failed to retrieve password: {e}")
+    except keyring.errors.KeyringError as exc:
+        logging.error("Keyring error (%s): %s", type(exc).__name__, exc)
         return None
 ```
 
@@ -193,10 +191,10 @@ All contributions should include appropriate tests:
 
 ```
 tests/
-├── test_get_pass.py          # Tests for get_pass.py
-├── test_vault_keyring.py      # Tests for vault-keyring.py
-├── test_vault_keyring_client.py  # Tests for vault-keyring-client.py
-└── conftest.py                # Shared fixtures
+├── test_get_pass.py               # Tests for get_pass.py
+├── test_scripts_syntax.py         # Syntax, permission, and playbook checks
+├── test_vault_keyring.py          # Tests for vault-keyring.py and shared config/hardening
+└── test_vault_keyring_client.py   # Tests for vault-keyring-client.py
 ```
 
 ### Writing Tests
@@ -376,7 +374,7 @@ Any other relevant information, examples, screenshots, etc.
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the MIT License, the same license as the project.
+By contributing, you agree that your contributions will be licensed under the MIT License for original repository files, or under GPL-3.0-or-later when modifying the upstream-derived `vault-keyring.py` and `vault-keyring-client.py` scripts.
 
 ---
 

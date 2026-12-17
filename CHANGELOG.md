@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- `vault-keyring.py` now rejects unexpected CLI arguments (anything other than no arguments or `set`) with a usage message on stderr and exit code 2 instead of silently fetching and printing the vault password
+- `get_pass.py` now wraps execution in `main()`, catches `KeyringError` and `UnicodeDecodeError`/`UnicodeEncodeError` without leaking secret bytes, and has behavioral tests in `tests/test_get_pass.py` (replacing mock-only tests and clearing flake8 unused-import warnings)
+- CI `Security Scan` now installs both `requirements.txt` and `requirements-dev.txt` and runs `pip-audit` against the joint environment
+- Fixed stale `CONTRIBUTING.md` prerequisites (`Python 3.12+`, `Ansible 14.5+` / `ansible-core 2.21+`) and replaced the deprecated `ConfigManager` / broad-`Exception` snippet; fixed minor typos in `README.md` and `playbook_pipe.yml` and documented per-file MIT vs GPL-3.0-or-later licensing
+- Moved coverage configuration from `pytest.ini` (which `coverage.py` does not auto-discover) into `.coveragerc`, omitting `tests/*`, `private_*`, `.venv/*`, and `.claude/*`; removed unused fixtures in `tests/conftest.py` and added an explicit `.claude/` rule to `.gitignore`
 - A keyring entry whose stored bytes are not valid UTF-8 no longer produces a `UnicodeDecodeError` traceback that names one byte of the secret and its position; both vault scripts exit 1 with a one-line message instead (the client's message repeats its `--vault-id`/`--username`). A broken `keyringrc.cfg` still reports its own error rather than blaming the entry
 - A secret that the stdout encoding cannot represent (a non-ASCII password under an ASCII locale) no longer raises a `UnicodeEncodeError` naming one of its characters and its position; both scripts exit 1 with a one-line message. Output bytes are unchanged otherwise: the locale's encoding is kept, since Ansible uses those bytes as the vault password
 - Both vault scripts turn a keyring backend error (no backend, locked keychain, denied prompt) into one stderr line and exit 1, instead of a traceback

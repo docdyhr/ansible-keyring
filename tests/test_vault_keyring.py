@@ -367,6 +367,37 @@ class TestVaultKeyringHardening:
         assert exc.value.code == 0
         assert capsys.readouterr().out == "\n"
 
+    @pytest.mark.parametrize(
+        "argv",
+        [
+            ["vault-keyring.py", "--set"],
+            ["vault-keyring.py", "--help"],
+            ["vault-keyring.py", "set", "extra"],
+        ],
+    )
+    def test_unknown_arguments_exit_2_without_fetching_secret(
+        self, capsys, monkeypatch, argv
+    ):
+        """Unexpected CLI flags must print usage before reading config or keyring."""
+        mod = _import_vault_keyring()
+        mock_keyring = MagicMock()
+        mock_keyring.get_password.return_value = "should-not-print"
+        mock_get_cfg = MagicMock(return_value=("u", "k"))
+        monkeypatch.setattr(mod, "keyring", mock_keyring)
+        monkeypatch.setattr(mod, "_get_vault_config", mock_get_cfg)
+        monkeypatch.setattr(sys, "argv", argv)
+
+        with pytest.raises(SystemExit) as exc:
+            mod.main()
+
+        out, err = capsys.readouterr()
+        assert exc.value.code == 2
+        assert out == ""
+        assert "usage: vault-keyring.py [set]" in err
+        mock_get_cfg.assert_not_called()
+        mock_keyring.get_password.assert_not_called()
+        mock_keyring.set_password.assert_not_called()
+
 
 @pytest.mark.parametrize(
     "argv", [["vault-keyring.py", "set"], ["vault-keyring-client.py", "--set"]]
