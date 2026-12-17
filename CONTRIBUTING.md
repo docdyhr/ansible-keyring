@@ -109,8 +109,10 @@ pytest --cov=. --cov-report=html
 ### Testing Playbooks
 
 ```bash
-# Test playbook syntax
-ansible-playbook --syntax-check playbook_*.yml
+# Test playbook syntax (a dummy vault password: a syntax check never decrypts)
+for p in playbook_*.yml; do
+  ANSIBLE_VAULT_PASSWORD_FILE=<(echo syntax-check-only) ansible-playbook --syntax-check "$p"
+done
 
 # Run playbooks (requires keyring setup)
 ansible-playbook playbook_pipe.yml

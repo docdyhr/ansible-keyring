@@ -75,27 +75,29 @@ def test_script_is_executable(script):
         "playbook_vault.yml",
     ],
 )
-def test_ansible_playbook_syntax(playbook):
+def test_ansible_playbook_syntax(playbook, tmp_path):
     """Test that Ansible playbooks have valid syntax."""
     playbook_path = os.path.join(SCRIPT_DIR, playbook)
 
     if not os.path.exists(playbook_path):
         pytest.skip(f"{playbook} not found")
 
-    # Try to check playbook syntax with ansible-playbook
-    # This will fail if ansible is not installed, which is acceptable
+    # ansible.cfg's vault_password_file (vault-keyring.py) is loaded even for a
+    # syntax check, and exits 2 without a keychain entry. A syntax check never
+    # decrypts, so hand Ansible a dummy password instead.
+    dummy = tmp_path / "vault-pass"
+    dummy.write_text("syntax-check-only\n")
+    env = dict(os.environ, ANSIBLE_VAULT_PASSWORD_FILE=str(dummy))
     try:
         result = subprocess.run(
             ["ansible-playbook", "--syntax-check", playbook_path],
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=60,
+            cwd=SCRIPT_DIR,
+            env=env,
         )
-
-        # We don't assert success because vault password file might not be set up
-        # Just check that the file can be parsed
-        if result.returncode != 0 and "syntax" in result.stderr.lower():
-            pytest.fail(f"Syntax error in {playbook}: {result.stderr}")
+        assert result.returncode == 0, f"{playbook}: {result.stderr}"
 
     except FileNotFoundError:
         pytest.skip("ansible-playbook not installed")

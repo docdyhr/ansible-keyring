@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 - `vault-keyring.py` no longer prints `None` and exits 0 when the keyring entry is missing; it now exits 2 with an error on stderr, like `vault-keyring-client.py`. Before, `ansible-vault encrypt` silently encrypted with the literal password `None`
 - Both vault scripts read `ansible.cfg` as Ansible does: surrounding quotes are stripped (the scripts' own header examples quote values), `;` inline comments are dropped, `%` no longer raises `InterpolationSyntaxError`, `ANSIBLE_CONFIG` may name a directory, and an `ansible.cfg` in a world-writable working directory is ignored with a warning. **Upgrade note:** if your `[vault]` values were quoted (as the scripts' header examples showed) or carried a `; comment`, the old scripts stored the keychain entry under the literal name, quotes or comment included. The lookup now exits 2 naming the unquoted key: run `set` / `--set` again, or rename the keychain item
 - `--set` / `set` refuse an empty password
+- Playbook syntax checks (CI, pytest, AGENTS.md, CONTRIBUTING.md) pass a dummy vault password, so they no longer depend on a keychain entry; CI's syntax job is blocking again and also checks `playbook_vault.yml`, and the pytest check now asserts success instead of passing on any non-syntax error
 - Replace deprecated `lgtm[]` CodeQL suppression annotations with `codeql[]` format in `get_pass.py` and `vault-keyring-client.py`
 - Drop Python 3.11 from CI matrix — `ansible>=13.6.0` requires Python ≥3.12; add Python 3.14
 

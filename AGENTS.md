@@ -13,8 +13,9 @@ pip install -r requirements.txt -r requirements-dev.txt
 pytest                                              # CI runs Python 3.12, 3.13, 3.14
 black --check --diff *.py tests/
 flake8 *.py tests/ --count --select=E9,F63,F7,F82 --show-source --statistics
-ansible-playbook --syntax-check playbook_pipe.yml    # CI: fails (no keyring backend), non-blocking
-ansible-playbook --syntax-check playbook_keyring.yml
+# vault-keyring.py exits 2 without a keychain entry; a syntax check needs only a dummy password
+ANSIBLE_VAULT_PASSWORD_FILE=<(echo syntax-check-only) ansible-playbook --syntax-check playbook_pipe.yml
+ANSIBLE_VAULT_PASSWORD_FILE=<(echo syntax-check-only) ansible-playbook --syntax-check playbook_keyring.yml
 ```
 
 Smoke, after the user has run the interactive
