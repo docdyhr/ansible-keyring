@@ -192,6 +192,7 @@ The script can be used without config and can be used for multiple keyring ids (
 
 On success, a vault password client script will print the password to stdout and exit with a return code of 0.
 If either script can't find the secret, it exits with return code 2 and prints an error to stderr.
+If the keyring backend itself fails (no backend, locked keychain, denied access prompt), it exits with return code 1 and prints a one-line error to stderr.
 
 Both scripts read the `[vault]` section of `ansible.cfg` as Ansible does: from `ANSIBLE_CONFIG` (a file or a directory), the current directory (skipped when it is world-writable), `~/.ansible.cfg`, then `/etc/ansible/ansible.cfg`. Quotes around a value are stripped, `;` starts an inline comment, and `%` is literal. Setting a password (`vault-keyring.py set`, `vault-keyring-client.py --set`) refuses an empty one.
 

@@ -389,3 +389,55 @@ def test_set_refuses_empty_password(capsys, monkeypatch, argv):
     assert exc.value.code == 1
     assert "empty password" in capsys.readouterr().err
     mock_keyring.set_password.assert_not_called()
+
+
+class _FakeKeyringError(Exception):
+    """Stands in for keyring.errors.KeyringError: the module is mocked."""
+
+
+@pytest.mark.parametrize(
+    "argv,prefix",
+    [
+        (["vault-keyring.py"], "vault-keyring:"),
+        (["vault-keyring.py", "set"], "vault-keyring:"),
+        (["vault-keyring-client.py"], "vault-keyring-client:"),
+        (["vault-keyring-client.py", "--set"], "vault-keyring-client:"),
+    ],
+)
+def test_keyring_error_is_one_line_not_a_traceback(capsys, monkeypatch, argv, prefix):
+    if argv[0] == "vault-keyring.py":
+        mod = _import_vault_keyring()
+    else:
+        mod = _import_vault_keyring_client()
+    mock_keyring = MagicMock()
+    mock_keyring.errors.KeyringError = _FakeKeyringError
+    mock_keyring.get_password.side_effect = _FakeKeyringError("keychain locked")
+    mock_keyring.set_password.side_effect = _FakeKeyringError("keychain locked")
+    monkeypatch.setattr(mod, "keyring", mock_keyring)
+    monkeypatch.setattr(mod, "_get_vault_config", lambda: ("u", "k"))
+    prompts = iter(["pw", "pw"])
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": next(prompts))
+    monkeypatch.setattr(sys, "argv", argv)
+
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+
+    out, err = capsys.readouterr()
+    assert exc.value.code == 1
+    assert err == prefix + " keyring error (_FakeKeyringError): keychain locked\n"
+    if "set" not in argv[-1]:
+        assert out == ""  # nothing that Ansible could take for a password
+
+
+def test_non_keyring_errors_still_propagate(monkeypatch):
+    """The wrapper must not swallow unrelated bugs."""
+    mod = _import_vault_keyring()
+    mock_keyring = MagicMock()
+    mock_keyring.errors.KeyringError = _FakeKeyringError
+    mock_keyring.get_password.side_effect = ValueError("bug")
+    monkeypatch.setattr(mod, "keyring", mock_keyring)
+    monkeypatch.setattr(mod, "_get_vault_config", lambda: ("u", "k"))
+    monkeypatch.setattr(sys, "argv", ["vault-keyring.py"])
+
+    with pytest.raises(ValueError):
+        mod.main()

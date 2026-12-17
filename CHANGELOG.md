@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Both vault scripts turn a keyring backend error (no backend, locked keychain, denied prompt) into one stderr line and exit 1, instead of a traceback
 - `vault-keyring.py` no longer prints `None` and exits 0 when the keyring entry is missing; it now exits 2 with an error on stderr, like `vault-keyring-client.py`. Before, `ansible-vault encrypt` silently encrypted with the literal password `None`
 - Both vault scripts read `ansible.cfg` as Ansible does: surrounding quotes are stripped (the scripts' own header examples quote values), `;` inline comments are dropped, `%` no longer raises `InterpolationSyntaxError`, `ANSIBLE_CONFIG` may name a directory, and an `ansible.cfg` in a world-writable working directory is ignored with a warning. **Upgrade note:** if your `[vault]` values were quoted (as the scripts' header examples showed) or carried a `; comment`, the old scripts stored the keychain entry under the literal name, quotes or comment included. The lookup now exits 2 naming the unquoted key: run `set` / `--set` again, or rename the keychain item
 - `--set` / `set` refuse an empty password
@@ -13,6 +14,7 @@ All notable changes to this project will be documented in this file.
 - Drop Python 3.11 from CI matrix — `ansible>=13.6.0` requires Python ≥3.12; add Python 3.14
 
 ### Changed
+- `PROJECT_REVIEW.md` marked historical, with a status table for each 2025-11-08 recommendation
 - Agent instructions moved to `AGENTS.md` (trimmed from 179 to 28 lines); `CLAUDE.md` now only imports it
 - Migrated virtual environment from Homebrew Python 3.14.3 to pyenv Python 3.14.4
 - Bumped dependency version floors to match current installed versions:

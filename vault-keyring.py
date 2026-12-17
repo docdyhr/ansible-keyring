@@ -132,7 +132,7 @@ def _unquote(value):
     return value
 
 
-def main():
+def _main():
     cfg_username, cfg_keyname = _get_vault_config()
     username = cfg_username or getpass.getuser()
     keyname = cfg_keyname or "ansible"
@@ -166,6 +166,20 @@ def main():
         )
 
     sys.exit(0)
+
+
+def main():
+    try:
+        _main()
+    except Exception as exc:  # SystemExit is not an Exception: exits pass through
+        if not isinstance(exc, keyring.errors.KeyringError):
+            raise
+        # A missing or locked backend, or a denied Keychain prompt: one line,
+        # not a traceback. The message names the backend problem, never a secret.
+        sys.stderr.write(
+            "vault-keyring: keyring error (%s): %s\n" % (type(exc).__name__, exc)
+        )
+        sys.exit(1)
 
 
 if __name__ == "__main__":
