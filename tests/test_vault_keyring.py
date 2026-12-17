@@ -15,6 +15,15 @@ import pytest
 SCRIPT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def _only_under(root):
+    """Patch os.path.exists to see files under root only, hiding ~ and /etc."""
+    real_exists = os.path.exists
+    return patch(
+        "os.path.exists",
+        side_effect=lambda p: str(p).startswith(str(root)) and real_exists(p),
+    )
+
+
 def _import_vault_keyring():
     """Import vault-keyring.py as a module (handles hyphen in filename)."""
     spec = importlib.util.spec_from_file_location(
@@ -51,7 +60,7 @@ class TestFindAnsibleCfg:
     def test_env_var_missing_file_skipped(self, tmp_path):
         mod = _import_vault_keyring()
         with patch.dict(os.environ, {"ANSIBLE_CONFIG": "/nonexistent/ansible.cfg"}):
-            with patch("os.getcwd", return_value=str(tmp_path)):
+            with patch("os.getcwd", return_value=str(tmp_path)), _only_under(tmp_path):
                 result = mod._find_ansible_cfg()
         assert result is None
 
@@ -61,7 +70,7 @@ class TestFindAnsibleCfg:
         mod = _import_vault_keyring()
         with patch.dict(os.environ, {}, clear=True):
             os.environ.pop("ANSIBLE_CONFIG", None)
-            with patch("os.getcwd", return_value=str(tmp_path)):
+            with patch("os.getcwd", return_value=str(tmp_path)), _only_under(tmp_path):
                 result = mod._find_ansible_cfg()
         assert result == str(cfg_file)
 
@@ -70,7 +79,7 @@ class TestFindAnsibleCfg:
         with patch.dict(os.environ, {}, clear=True):
             os.environ.pop("ANSIBLE_CONFIG", None)
             with patch("os.getcwd", return_value=str(tmp_path)):
-                with patch("os.path.isfile", return_value=False):
+                with patch("os.path.exists", return_value=False):
                     result = mod._find_ansible_cfg()
         assert result is None
 
@@ -223,3 +232,160 @@ class TestVaultKeyringMain:
         assert "Storing password" in out
         assert "Passwords do not match" in err
         mock_keyring.set_password.assert_not_called()
+
+
+@pytest.fixture(params=["vault-keyring", "vault-keyring-client"])
+def script_mod(request):
+    """Each script carries its own copy of the config helpers: test both."""
+    if request.param == "vault-keyring":
+        return _import_vault_keyring()
+    return _import_vault_keyring_client()
+
+
+class TestAnsibleConfigParity:
+    """Both scripts must read ansible.cfg the way Ansible itself does."""
+
+    def _read(self, mod, tmp_path, text):
+        cfg_file = tmp_path / "ansible.cfg"
+        cfg_file.write_text(text)
+        with patch.object(mod, "_find_ansible_cfg", return_value=str(cfg_file)):
+            return mod._get_vault_config()
+
+    @pytest.mark.parametrize("quote", ["'", '"'])
+    def test_strips_surrounding_quotes(self, script_mod, tmp_path, quote):
+        text = "[vault]\nusername = {q}ansible-vault{q}\nkeyname = {q}proj{q}\n"
+        username, keyname = self._read(script_mod, tmp_path, text.format(q=quote))
+        assert (username, keyname) == ("ansible-vault", "proj")
+
+    def test_keeps_unmatched_quote(self, script_mod, tmp_path):
+        username, _ = self._read(script_mod, tmp_path, "[vault]\nusername = 'abc\n")
+        assert username == "'abc"
+
+    def test_strips_semicolon_inline_comment(self, script_mod, tmp_path):
+        _, keyname = self._read(
+            script_mod, tmp_path, "[vault]\nkeyname = proj ; note\n"
+        )
+        assert keyname == "proj"
+
+    def test_percent_sign_is_literal(self, script_mod, tmp_path):
+        _, keyname = self._read(script_mod, tmp_path, "[vault]\nkeyname = a%b\n")
+        assert keyname == "a%b"
+
+    def test_ansible_config_may_name_a_directory(self, script_mod, tmp_path):
+        (tmp_path / "ansible.cfg").write_text("[defaults]\n")
+        with patch.dict(os.environ, {"ANSIBLE_CONFIG": str(tmp_path)}):
+            assert script_mod._find_ansible_cfg() == str(tmp_path / "ansible.cfg")
+
+    def test_ignores_cfg_in_world_writable_cwd(self, script_mod, tmp_path, capsys):
+        cwd = tmp_path / "shared"
+        cwd.mkdir()
+        (cwd / "ansible.cfg").write_text("[vault]\nkeyname = planted\n")
+        cwd.chmod(0o777)
+        with patch.dict(os.environ, {}, clear=True):
+            with patch("os.getcwd", return_value=str(cwd)), _only_under(cwd):
+                assert script_mod._find_ansible_cfg() is None
+                assert "world-writable" in capsys.readouterr().err
+                cwd.chmod(0o755)
+                assert script_mod._find_ansible_cfg() == str(cwd / "ansible.cfg")
+                assert capsys.readouterr().err == ""
+
+    def test_no_warning_when_ansible_config_wins(self, script_mod, tmp_path, capsys):
+        cwd = tmp_path / "shared"
+        cwd.mkdir()
+        (cwd / "ansible.cfg").write_text("[defaults]\n")
+        cwd.chmod(0o777)
+        env_cfg = tmp_path / "env.cfg"
+        env_cfg.write_text("[defaults]\n")
+        with patch.dict(os.environ, {"ANSIBLE_CONFIG": str(env_cfg)}):
+            with patch("os.getcwd", return_value=str(cwd)):
+                assert script_mod._find_ansible_cfg() == str(env_cfg)
+        assert capsys.readouterr().err == ""
+
+    def test_ansible_config_expands_env_vars(self, script_mod, tmp_path):
+        (tmp_path / "proj.cfg").write_text("[defaults]\n")
+        env = {"ANSIBLE_CONFIG": "$PROJ_DIR/proj.cfg", "PROJ_DIR": str(tmp_path)}
+        with patch.dict(os.environ, env):
+            assert script_mod._find_ansible_cfg() == str(tmp_path / "proj.cfg")
+
+    def test_deleted_cwd_is_skipped(self, script_mod, tmp_path):
+        with patch.dict(os.environ, {}, clear=True):
+            with patch("os.getcwd", side_effect=FileNotFoundError):
+                with _only_under(tmp_path):
+                    assert script_mod._find_ansible_cfg() is None
+
+    def test_unreadable_cfg_is_skipped(self, script_mod, tmp_path):
+        if os.geteuid() == 0:
+            pytest.skip("root can read anything")
+        cfg = tmp_path / "ansible.cfg"
+        cfg.write_text("[defaults]\n")
+        cfg.chmod(0o000)
+        try:
+            with patch.dict(os.environ, {}, clear=True):
+                with patch("os.getcwd", return_value=str(tmp_path)):
+                    with _only_under(tmp_path):
+                        assert script_mod._find_ansible_cfg() is None
+        finally:
+            cfg.chmod(0o644)
+
+    def test_escaped_closing_quote_is_kept(self, script_mod, tmp_path):
+        _, keyname = self._read(script_mod, tmp_path, "[vault]\nkeyname = 'abc\\'\n")
+        assert keyname == "'abc\\'"
+
+
+class TestVaultKeyringHardening:
+    """vault-keyring.py must never hand Ansible a bogus password."""
+
+    def test_missing_entry_exits_2_without_printing_none(self, capsys, monkeypatch):
+        mod = _import_vault_keyring()
+        mock_keyring = MagicMock()
+        mock_keyring.get_password.return_value = None
+        mock_keyring.get_keyring.return_value.name = "ci-backend"
+        monkeypatch.setattr(mod, "keyring", mock_keyring)
+        monkeypatch.setattr(mod, "_get_vault_config", lambda: ("u", "k"))
+        monkeypatch.setattr(sys, "argv", ["vault-keyring.py"])
+
+        with pytest.raises(SystemExit) as exc:
+            mod.main()
+
+        out, err = capsys.readouterr()
+        assert exc.value.code == 2
+        assert out == ""
+        assert 'key="k"' in err and 'user="u"' in err and 'backend="ci-backend"' in err
+
+    def test_empty_secret_is_still_returned(self, capsys, monkeypatch):
+        """An existing but empty entry is the user's choice, not a missing one."""
+        mod = _import_vault_keyring()
+        mock_keyring = MagicMock()
+        mock_keyring.get_password.return_value = ""
+        monkeypatch.setattr(mod, "keyring", mock_keyring)
+        monkeypatch.setattr(mod, "_get_vault_config", lambda: ("u", "k"))
+        monkeypatch.setattr(sys, "argv", ["vault-keyring.py"])
+
+        with pytest.raises(SystemExit) as exc:
+            mod.main()
+
+        assert exc.value.code == 0
+        assert capsys.readouterr().out == "\n"
+
+
+@pytest.mark.parametrize(
+    "argv", [["vault-keyring.py", "set"], ["vault-keyring-client.py", "--set"]]
+)
+def test_set_refuses_empty_password(capsys, monkeypatch, argv):
+    if argv[0] == "vault-keyring.py":
+        mod = _import_vault_keyring()
+    else:
+        mod = _import_vault_keyring_client()
+    mock_keyring = MagicMock()
+    monkeypatch.setattr(mod, "keyring", mock_keyring)
+    monkeypatch.setattr(mod, "_get_vault_config", lambda: ("u", "k"))
+    prompts = iter(["", ""])
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": next(prompts))
+    monkeypatch.setattr(sys, "argv", argv)
+
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+
+    assert exc.value.code == 1
+    assert "empty password" in capsys.readouterr().err
+    mock_keyring.set_password.assert_not_called()

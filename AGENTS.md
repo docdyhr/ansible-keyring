@@ -20,7 +20,7 @@ ansible-playbook --syntax-check playbook_keyring.yml
 Smoke, after the user has run the interactive
 `./vault-keyring-client.py --vault-id ansible_key_test --username test_user --set`:
 `./vault-keyring-client.py --vault-id ansible_key_test --username test_user` prints the
-password, or exits 2 if the entry is missing (`./vault-keyring.py` prints `None` and exits 0).
+password, or exits 2 with an error on stderr if the entry is missing (`./vault-keyring.py` too).
 
 ## Boundaries
 
