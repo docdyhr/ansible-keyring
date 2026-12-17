@@ -114,10 +114,14 @@ jobs:
         pip install -r requirements.txt
 
     - name: Check playbook syntax
-      continue-on-error: true
+      # ansible.cfg's vault_password_file needs a keychain entry; a syntax check
+      # never decrypts, so a dummy password stands in for it.
       run: |
+        echo syntax-check-only > "$RUNNER_TEMP/vault-pass"
+        export ANSIBLE_VAULT_PASSWORD_FILE="$RUNNER_TEMP/vault-pass"
         ansible-playbook --syntax-check playbook_pipe.yml
         ansible-playbook --syntax-check playbook_keyring.yml
+        ansible-playbook --syntax-check playbook_vault.yml
 
   security:
     name: Security Scan

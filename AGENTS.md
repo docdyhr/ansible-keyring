@@ -13,14 +13,15 @@ pip install -r requirements.txt -r requirements-dev.txt
 pytest                                              # CI runs Python 3.12, 3.13, 3.14
 black --check --diff *.py tests/
 flake8 *.py tests/ --count --select=E9,F63,F7,F82 --show-source --statistics
-ansible-playbook --syntax-check playbook_pipe.yml    # CI: fails (no keyring backend), non-blocking
-ansible-playbook --syntax-check playbook_keyring.yml
+# vault-keyring.py exits 2 without a keychain entry; a syntax check needs only a dummy password
+ANSIBLE_VAULT_PASSWORD_FILE=<(echo syntax-check-only) ansible-playbook --syntax-check playbook_pipe.yml
+ANSIBLE_VAULT_PASSWORD_FILE=<(echo syntax-check-only) ansible-playbook --syntax-check playbook_keyring.yml
 ```
 
 Smoke, after the user has run the interactive
 `./vault-keyring-client.py --vault-id ansible_key_test --username test_user --set`:
 `./vault-keyring-client.py --vault-id ansible_key_test --username test_user` prints the
-password, or exits 2 if the entry is missing (`./vault-keyring.py` prints `None` and exits 0).
+password, or exits 2 with an error on stderr if the entry is missing (`./vault-keyring.py` too).
 
 ## Boundaries
 

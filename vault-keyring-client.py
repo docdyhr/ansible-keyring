@@ -69,6 +69,7 @@ __metaclass__ = type
 import argparse
 import configparser
 import os
+import stat
 import sys
 import getpass
 import keyring
@@ -77,19 +78,50 @@ KEYNAME_UNKNOWN_RC = 2
 
 
 def _find_ansible_cfg():
-    """Find ansible.cfg using standard Ansible config search order."""
+    """Find ansible.cfg the way Ansible does (ansible.config.manager.find_ini_config_file).
+
+    Order: ANSIBLE_CONFIG (a file or a directory), ./ansible.cfg, ~/.ansible.cfg,
+    /etc/ansible/ansible.cfg; the first readable file wins. An ansible.cfg in a
+    world-writable working directory is skipped with a warning, because anyone
+    could have planted it there.
+    """
+    candidates = []
     env_config = os.environ.get("ANSIBLE_CONFIG")
-    if env_config and os.path.isfile(env_config):
-        return env_config
-    cwd_cfg = os.path.join(os.getcwd(), "ansible.cfg")
-    if os.path.isfile(cwd_cfg):
-        return cwd_cfg
-    home_cfg = os.path.expanduser("~/.ansible.cfg")
-    if os.path.isfile(home_cfg):
-        return home_cfg
-    if os.path.isfile("/etc/ansible/ansible.cfg"):
-        return "/etc/ansible/ansible.cfg"
-    return None
+    if env_config is not None:
+        env_config = os.path.normpath(
+            os.path.abspath(os.path.expanduser(os.path.expandvars(env_config)))
+        )
+        if os.path.isdir(env_config):
+            env_config = os.path.join(env_config, "ansible.cfg")
+        candidates.append(env_config)
+
+    skipped_cwd = None
+    try:
+        cwd = os.getcwd()
+        cwd_cfg = os.path.join(cwd, "ansible.cfg")
+        if os.stat(cwd).st_mode & stat.S_IWOTH:
+            if os.path.exists(cwd_cfg):
+                skipped_cwd = cwd
+        else:
+            candidates.append(cwd_cfg)
+    except OSError:
+        pass  # cwd is gone or unreadable: Ansible skips it too
+
+    candidates.append(os.path.expanduser("~/.ansible.cfg"))
+    candidates.append("/etc/ansible/ansible.cfg")
+
+    found = None
+    for path in candidates:
+        if os.path.exists(path) and os.access(path, os.R_OK):
+            found = path
+            break
+
+    if skipped_cwd is not None and (env_config is None or found != env_config):
+        sys.stderr.write(
+            "[WARNING]: ignoring ansible.cfg in world-writable directory %s\n"
+            % skipped_cwd
+        )
+    return found
 
 
 def _get_vault_config():
@@ -97,11 +129,26 @@ def _get_vault_config():
     cfg_path = _find_ansible_cfg()
     if cfg_path is None:
         return None, None
-    config = configparser.ConfigParser()
-    config.read(cfg_path)
-    username = config.get("vault", "username", fallback=None)
-    keyname = config.get("vault", "keyname", fallback=None)
+    # Parse the way Ansible does: ';' inline comments, no '%' interpolation,
+    # and one pair of surrounding quotes stripped from each value.
+    config = configparser.ConfigParser(inline_comment_prefixes=(";",))
+    config.read(cfg_path, encoding="utf-8")
+    username = _unquote(config.get("vault", "username", raw=True, fallback=None))
+    keyname = _unquote(config.get("vault", "keyname", raw=True, fallback=None))
     return username, keyname
+
+
+def _unquote(value):
+    """Strip one pair of matching surrounding quotes, as Ansible does."""
+    if (
+        value
+        and len(value) > 1
+        and value[0] == value[-1]
+        and value[0] in "\"'"
+        and value[-2] != "\\"
+    ):
+        return value[1:-1]
+    return value
 
 
 def build_arg_parser():
@@ -149,6 +196,9 @@ def main():
         intro = 'Storing password in "{}" user keyring using key name: {}\n'
         sys.stdout.write(intro.format(username, keyname))
         password = getpass.getpass()
+        if not password:
+            sys.stderr.write("Refusing to store an empty password\n")
+            sys.exit(1)
         confirm = getpass.getpass("Confirm password: ")
         if password == confirm:
             keyring.set_password(keyname, username, password)
