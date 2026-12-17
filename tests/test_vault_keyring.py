@@ -441,3 +441,154 @@ def test_non_keyring_errors_still_propagate(monkeypatch):
 
     with pytest.raises(ValueError):
         mod.main()
+
+
+def _non_utf8_decode_error():
+    """The exact error a backend raises for stored bytes that are not UTF-8."""
+    try:
+        b"hunter\xff2".decode("utf-8")
+    except UnicodeDecodeError as exc:
+        return exc
+    raise AssertionError("decode unexpectedly succeeded")
+
+
+@pytest.mark.parametrize(
+    "argv,hint",
+    [
+        (["vault-keyring.py"], "vault-keyring.py set"),
+        (
+            ["vault-keyring-client.py"],
+            "vault-keyring-client.py --vault-id k --username u --set",
+        ),
+    ],
+)
+def test_non_utf8_entry_reveals_no_byte_of_the_secret(capsys, monkeypatch, argv, hint):
+    if argv[0] == "vault-keyring.py":
+        mod = _import_vault_keyring()
+    else:
+        mod = _import_vault_keyring_client()
+    mock_keyring = MagicMock()
+    mock_keyring.errors.KeyringError = _FakeKeyringError
+    mock_keyring.get_password.side_effect = _non_utf8_decode_error()
+    monkeypatch.setattr(mod, "keyring", mock_keyring)
+    monkeypatch.setattr(mod, "_get_vault_config", lambda: ("u", "k"))
+    monkeypatch.setattr(sys, "argv", argv)
+
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+
+    out, err = capsys.readouterr()
+    assert exc.value.code == 1
+    assert out == ""
+    assert 'key="k" user="u" is not valid UTF-8' in err and hint in err
+    for leak in ("0xff", "position", "hunter", "\\xff"):
+        assert leak not in err
+    assert err.count("\n") == 1
+
+
+def test_non_utf8_ansible_cfg_is_not_blamed_on_the_keyring(tmp_path, monkeypatch):
+    """Only get_password is guarded: a bad config keeps its own error."""
+    mod = _import_vault_keyring()
+    cfg = tmp_path / "ansible.cfg"
+    cfg.write_bytes(b"[vault]\nkeyname = caf\xe9\n")
+    mock_keyring = MagicMock()
+    mock_keyring.errors.KeyringError = _FakeKeyringError
+    monkeypatch.setattr(mod, "keyring", mock_keyring)
+    monkeypatch.setattr(mod, "_find_ansible_cfg", lambda: str(cfg))
+    monkeypatch.setattr(sys, "argv", ["vault-keyring.py"])
+
+    with pytest.raises(UnicodeDecodeError):
+        mod.main()
+    mock_keyring.get_password.assert_not_called()
+
+
+@pytest.mark.parametrize("script", ["vault-keyring.py", "vault-keyring-client.py"])
+def test_backend_setup_decode_error_is_not_blamed_on_the_entry(monkeypatch, script):
+    """A non-UTF-8 keyringrc.cfg fails in get_keyring(), outside the guard."""
+    if script == "vault-keyring.py":
+        mod = _import_vault_keyring()
+    else:
+        mod = _import_vault_keyring_client()
+    mock_keyring = MagicMock()
+    mock_keyring.errors.KeyringError = _FakeKeyringError
+    mock_keyring.get_keyring.side_effect = _non_utf8_decode_error()
+    monkeypatch.setattr(mod, "keyring", mock_keyring)
+    monkeypatch.setattr(mod, "_get_vault_config", lambda: ("u", "k"))
+    monkeypatch.setattr(sys, "argv", [script])
+
+    with pytest.raises(UnicodeDecodeError):
+        mod.main()
+    mock_keyring.get_password.assert_not_called()
+
+
+@pytest.mark.parametrize("script", ["vault-keyring.py", "vault-keyring-client.py"])
+def test_unencodable_secret_reveals_no_character(capsys, monkeypatch, script):
+    """On an ASCII stdout, a non-ASCII secret must not leak through the error."""
+    import io
+
+    if script == "vault-keyring.py":
+        mod = _import_vault_keyring()
+    else:
+        mod = _import_vault_keyring_client()
+    mock_keyring = MagicMock()
+    mock_keyring.errors.KeyringError = _FakeKeyringError
+    mock_keyring.get_password.return_value = "hunter\u20ac2"
+    monkeypatch.setattr(mod, "keyring", mock_keyring)
+    monkeypatch.setattr(mod, "_get_vault_config", lambda: ("u", "k"))
+    monkeypatch.setattr(sys, "argv", [script])
+    raw = io.BytesIO()
+    ascii_stdout = io.TextIOWrapper(raw, encoding="ascii")
+    monkeypatch.setattr(sys, "stdout", ascii_stdout)
+
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+
+    ascii_stdout.flush()
+    err = capsys.readouterr().err
+    assert exc.value.code == 1
+    assert raw.getvalue() == b""
+    assert "cannot be written in this locale's encoding (ascii)" in err
+    for leak in ("\u20ac", "\\u20ac", "position", "hunter"):
+        assert leak not in err
+    assert err.count("\n") == 1
+
+
+@pytest.mark.parametrize("encoding", ["latin-1", "utf-8"])
+def test_secret_bytes_follow_the_locale_encoding(monkeypatch, encoding):
+    """Bytes stay what they were before: changing them would re-key vaults."""
+    import io
+
+    mod = _import_vault_keyring()
+    mock_keyring = MagicMock()
+    mock_keyring.get_password.return_value = "caf\u00e9"
+    monkeypatch.setattr(mod, "keyring", mock_keyring)
+    monkeypatch.setattr(mod, "_get_vault_config", lambda: ("u", "k"))
+    monkeypatch.setattr(sys, "argv", ["vault-keyring.py"])
+    raw = io.BytesIO()
+    stdout = io.TextIOWrapper(raw, encoding=encoding)
+    monkeypatch.setattr(sys, "stdout", stdout)
+
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+
+    stdout.flush()
+    assert exc.value.code == 0
+    assert raw.getvalue() == "caf\u00e9\n".encode(encoding)
+
+
+def test_client_hint_quotes_hostile_names(capsys, monkeypatch):
+    """A key name from a repo's ansible.cfg must not become shell code."""
+    mod = _import_vault_keyring_client()
+    mock_keyring = MagicMock()
+    mock_keyring.errors.KeyringError = _FakeKeyringError
+    mock_keyring.get_password.side_effect = _non_utf8_decode_error()
+    monkeypatch.setattr(mod, "keyring", mock_keyring)
+    monkeypatch.setattr(mod, "_get_vault_config", lambda: ("u", "k"))
+    monkeypatch.setattr(
+        sys, "argv", ["vault-keyring-client.py", "--vault-id", "x$(touch pwned)"]
+    )
+
+    with pytest.raises(SystemExit):
+        mod.main()
+
+    assert "--vault-id 'x$(touch pwned)' --username u --set" in capsys.readouterr().err
