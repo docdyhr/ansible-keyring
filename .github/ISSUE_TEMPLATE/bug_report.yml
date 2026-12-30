@@ -16,7 +16,7 @@ body:
     attributes:
       label: Environment
       description: Include macOS version, Python version, Ansible version, and keyring backend.
-      placeholder: macOS 15, Python 3.12, ansible 12.2.0, macOS Keychain
+      placeholder: macOS 15, Python 3.12, ansible 14.5.0, macOS Keychain
     validations:
       required: true
   - type: textarea

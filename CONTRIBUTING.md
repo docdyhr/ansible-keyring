@@ -317,9 +317,9 @@ When creating an issue, include:
 ```markdown
 **Environment:**
 - macOS version: [e.g., macOS 14.0 Sonoma]
-- Python version: [e.g., 3.11.5]
-- Ansible version: [e.g., 12.2.0]
-- keyring version: [e.g., 25.6.0]
+- Python version: [e.g., 3.14.4]
+- Ansible version: [e.g., 14.5.0]
+- keyring version: [e.g., 25.7.0]
 - Installation method: [pip, homebrew, python.org, etc.]
 
 **Description:**
