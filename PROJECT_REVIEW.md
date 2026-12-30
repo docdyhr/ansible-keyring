@@ -17,7 +17,7 @@
 | M2 CONTRIBUTING.md | Done; CODE_OF_CONDUCT.md and issue/PR templates added too |
 | M3 Demo-credentials warning | Done: banner in `vars/api_key.yml` |
 | L1 README typos | Done |
-| L2 Version tags / releases | Open: no tags yet |
+| L2 Version tags / releases | Done: v1.0.0 is the first release (see CHANGELOG.md) |
 | L3 Document `get_pass.sh` | Done: README "A simple solution without using community.general.keyring" |
 | CHANGELOG.md | Done |
 | GitHub Actions (syntax, lint, dependency scan) | Done: `ci.yml` (tests, black/flake8, blocking playbook syntax check, pip-audit) and `dependency-review.yml` |

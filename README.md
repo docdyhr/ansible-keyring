@@ -12,11 +12,20 @@
 
 Access ansible passwords securely with keyring from macOS keychain.
 
+> **Upgrading from an older copy of the scripts?** If the `[vault]` values in your `ansible.cfg` were quoted or had a `; comment`, you need to store the keychain entry again. See [Upgrading to 1.0.0](CHANGELOG.md#upgrading-to-100).
+
 ## prerequisites
 
-[python](https://www.python.org)  
-[ansible](https://www.ansible.com)  
+[python](https://www.python.org) 3.12 or newer  
+[ansible](https://www.ansible.com) 14.5 or newer  
 [keyring](https://pypi.org/project/keyring/)
+
+Get the latest release, v1.0.0 ([all releases](https://github.com/docdyhr/ansible-keyring/releases)):
+
+```cli
+git clone --branch v1.0.0 https://github.com/docdyhr/ansible-keyring.git
+cd ansible-keyring
+```
 
 Install keyring with pip in your terminal
 
